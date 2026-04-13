@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FlashGen — AI Quiz Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #0a0a0f;
+  --bg2: #111118;
+  --bg3: #18181f;
+  --border: #2a2a38;
+  --accent: #7c6aff;
+  --accent2: #ff6a7c;
+  --accent3: #6affb8;
+  --text: #e8e8f0;
+  --muted: #6b6b85;
+  --card: #13131c;
+  --glow: rgba(124,106,255,0.15);
+  --radius: 14px;
+  --font-display: 'Syne', sans-serif;
+  --font-body: 'DM Sans', sans-serif;
+  --font-mono: 'DM Mono', monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.6;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+body::before {
+  content: '';
+  position: fixed; top: 0; left: 0; right: 0; height: 100vh;
+  background: radial-gradient(ellipse 60% 50% at 70% 10%, rgba(124,106,255,0.08) 0%, transparent 70%),
+              radial-gradient(ellipse 40% 40% at 10% 80%, rgba(106,255,184,0.05) 0%, transparent 60%);
+  pointer-events: none; z-index: 0;
+}
+
+/* ── Utilities ─────────────────────────────── */
+.screen { display: none; position: relative; z-index: 1; }
+.screen.active { display: flex; }
+button { cursor: pointer; border: none; font-family: var(--font-body); transition: all .2s; }
+input { font-family: var(--font-body); }
+.hidden { display: none !important; }
+
+/* ── Spinner ────────────────────────────────── */
+.spinner-wrap {
+  position: fixed; inset: 0; background: rgba(10,10,15,0.85);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 999; gap: 16px;
+}
+.spinner {
+  width: 44px; height: 44px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+.spinner-wrap p { color: var(--muted); font-size: 14px; font-family: var(--font-mono); }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Toast ──────────────────────────────────── */
+#toast {
+  position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(20px);
+  background: var(--card); border: 1px solid var(--border);
+  color: var(--text); padding: 12px 22px; border-radius: 50px;
+  font-size: 14px; z-index: 1000; opacity: 0;
+  transition: all .3s; pointer-events: none; white-space: nowrap;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.error { border-color: var(--accent2); color: var(--accent2); }
+#toast.success { border-color: var(--accent3); color: var(--accent3); }
+
+/* ═══════════════════════════════════════════
+   AUTH SCREEN
+═══════════════════════════════════════════ */
+#authScreen {
+  min-height: 100vh; align-items: center; justify-content: center; padding: 20px;
+}
+.auth-box {
+  width: 100%; max-width: 420px;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 20px; padding: 40px 36px;
+  box-shadow: 0 0 60px rgba(124,106,255,0.08);
+  animation: fadeUp .4s ease;
+}
+@keyframes fadeUp { from { opacity:0; transform: translateY(16px); } to { opacity:1; transform:none; } }
+.auth-logo {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 28px;
+}
+.auth-logo .logo-icon {
+  width: 36px; height: 36px; background: var(--accent);
+  border-radius: 10px; display: grid; place-items: center; font-size: 18px;
+}
+.auth-logo span { font-family: var(--font-display); font-size: 22px; font-weight: 800; }
+.auth-tabs { display: flex; gap: 2px; background: var(--bg3); border-radius: 10px; padding: 3px; margin-bottom: 28px; }
+.auth-tab {
+  flex: 1; padding: 9px; border-radius: 8px; background: none;
+  color: var(--muted); font-size: 14px; font-weight: 500;
+}
+.auth-tab.active { background: var(--bg2); color: var(--text); }
+.form-group { margin-bottom: 16px; }
+.form-group label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 7px; font-family: var(--font-mono); }
+.form-group input {
+  width: 100%; background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 14px; color: var(--text); font-size: 15px;
+  outline: none; transition: border-color .2s;
+}
+.form-group input:focus { border-color: var(--accent); }
+.btn-primary {
+  width: 100%; padding: 13px; background: var(--accent); color: #fff;
+  border-radius: 10px; font-size: 15px; font-weight: 600;
+  font-family: var(--font-display); letter-spacing: .3px;
+  margin-top: 4px;
+}
+.btn-primary:hover { background: #6a58e8; transform: translateY(-1px); }
+.btn-primary:active { transform: none; }
+
+/* ═══════════════════════════════════════════
+   APP SHELL (DASHBOARD, UPLOAD, QUIZ, RESULTS)
+═══════════════════════════════════════════ */
+#appScreen { flex-direction: column; min-height: 100vh; }
+
+/* Nav */
+nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 28px; height: 62px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(10,10,15,0.8); backdrop-filter: blur(12px);
+  position: sticky; top: 0; z-index: 100;
+}
+.nav-logo { font-family: var(--font-display); font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+.nav-logo .dot { width: 8px; height: 8px; background: var(--accent); border-radius: 50%; display: inline-block; }
+.nav-right { display: flex; align-items: center; gap: 16px; }
+.nav-user { font-size: 13px; color: var(--muted); font-family: var(--font-mono); }
+.btn-ghost {
+  padding: 8px 16px; border-radius: 8px; background: var(--bg3);
+  border: 1px solid var(--border); color: var(--text); font-size: 13px;
+}
+.btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Page tabs */
+.page-tabs {
+  display: flex; gap: 0; border-bottom: 1px solid var(--border);
+  padding: 0 28px; background: var(--bg);
+}
+.page-tab {
+  padding: 14px 20px; background: none; color: var(--muted); font-size: 14px;
+  border-bottom: 2px solid transparent; font-weight: 500; margin-bottom: -1px;
+  font-family: var(--font-display);
+}
+.page-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.page-tab:hover:not(.active) { color: var(--text); }
+
+.page { display: none; flex: 1; }
+.page.active { display: block; }
+
+/* ─── DASHBOARD PAGE ─────────────────────── */
+#dashPage { padding: 32px 28px; max-width: 1100px; margin: 0 auto; }
+.dash-header { margin-bottom: 28px; }
+.dash-header h1 { font-family: var(--font-display); font-size: 28px; font-weight: 800; }
+.dash-header p { color: var(--muted); margin-top: 4px; font-size: 14px; }
+
+.stats-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-bottom: 28px; }
+.stat-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 22px; position: relative; overflow: hidden;
+}
+.stat-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: var(--accent);
+}
+.stat-card:nth-child(2)::before { background: var(--accent2); }
+.stat-card:nth-child(3)::before { background: var(--accent3); }
+.stat-label { font-size: 12px; color: var(--muted); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .08em; }
+.stat-value { font-family: var(--font-display); font-size: 36px; font-weight: 800; margin-top: 4px; line-height: 1; }
+.stat-card:nth-child(2) .stat-value { color: var(--accent2); }
+.stat-card:nth-child(3) .stat-value { color: var(--accent3); }
+
+.chart-section {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 24px; margin-bottom: 24px;
+}
+.section-title { font-family: var(--font-display); font-size: 16px; font-weight: 700; margin-bottom: 18px; }
+canvas { max-height: 200px; }
+
+.recent-table-wrap {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: hidden;
+}
+.table-header { padding: 18px 22px; border-bottom: 1px solid var(--border); }
+table { width: 100%; border-collapse: collapse; }
+thead th {
+  padding: 12px 22px; text-align: left; font-size: 12px; font-family: var(--font-mono);
+  color: var(--muted); text-transform: uppercase; letter-spacing: .08em;
+  border-bottom: 1px solid var(--border); font-weight: 400;
+}
+tbody td { padding: 13px 22px; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,0.04); }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: rgba(124,106,255,0.04); }
+.badge {
+  display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px;
+  font-family: var(--font-mono); text-transform: uppercase;
+}
+.badge-flash { background: rgba(124,106,255,0.15); color: var(--accent); }
+.badge-mcq { background: rgba(255,106,124,0.15); color: var(--accent2); }
+.badge-fill { background: rgba(106,255,184,0.15); color: var(--accent3); }
+.accuracy-bar { display: flex; align-items: center; gap: 10px; }
+.bar-bg { flex: 1; height: 6px; background: var(--bg3); border-radius: 3px; min-width: 80px; }
+.bar-fill { height: 100%; border-radius: 3px; background: var(--accent); transition: width .6s ease; }
+.empty-state { padding: 48px; text-align: center; color: var(--muted); }
+.empty-state .empty-icon { font-size: 36px; margin-bottom: 12px; }
+.empty-state p { font-size: 14px; }
+
+/* ─── UPLOAD PAGE ────────────────────────── */
+#uploadPage { padding: 40px 28px; max-width: 640px; margin: 0 auto; }
+#uploadPage h1 { font-family: var(--font-display); font-size: 26px; font-weight: 800; margin-bottom: 6px; }
+#uploadPage .sub { color: var(--muted); font-size: 14px; margin-bottom: 32px; }
+
+.drop-zone {
+  border: 2px dashed var(--border); border-radius: var(--radius);
+  padding: 48px 24px; text-align: center; cursor: pointer;
+  transition: all .2s; background: var(--card); margin-bottom: 24px;
+  position: relative;
+}
+.drop-zone:hover, .drop-zone.drag-over { border-color: var(--accent); background: rgba(124,106,255,0.05); }
+.drop-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.drop-icon { font-size: 40px; margin-bottom: 12px; }
+.drop-zone h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; font-family: var(--font-display); }
+.drop-zone p { color: var(--muted); font-size: 13px; }
+.file-selected { margin-top: 12px; color: var(--accent3); font-size: 14px; font-family: var(--font-mono); }
+
+.config-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 24px; margin-bottom: 20px;
+}
+.config-card h3 { font-family: var(--font-display); font-size: 15px; font-weight: 700; margin-bottom: 18px; }
+.mode-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }
+.mode-btn {
+  padding: 16px 10px; border-radius: 10px; background: var(--bg3);
+  border: 2px solid var(--border); color: var(--text);
+  text-align: center; font-size: 13px; font-weight: 500;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.mode-btn .mode-icon { font-size: 22px; }
+.mode-btn.selected { border-color: var(--accent); background: rgba(124,106,255,0.1); color: var(--accent); }
+.mode-btn:hover:not(.selected) { border-color: var(--muted); }
+
+.slider-row { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.slider-row label { font-size: 13px; color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
+input[type=range] {
+  flex: 1; -webkit-appearance: none; height: 4px; background: var(--bg3);
+  border-radius: 2px; outline: none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent); cursor: pointer;
+}
+.count-display {
+  min-width: 32px; text-align: center; font-family: var(--font-display);
+  font-size: 20px; font-weight: 700; color: var(--accent);
+}
+.btn-generate {
+  width: 100%; padding: 15px; background: var(--accent); color: #fff;
+  border-radius: 12px; font-size: 16px; font-weight: 700;
+  font-family: var(--font-display); letter-spacing: .5px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn-generate:hover:not(:disabled) { background: #6a58e8; transform: translateY(-1px); }
+.btn-generate:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ─── QUIZ SCREEN ────────────────────────── */
+#quizPage { padding: 32px 28px; max-width: 720px; margin: 0 auto; }
+.quiz-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+.quiz-meta { display: flex; align-items: center; gap: 12px; }
+.quiz-mode-badge {
+  padding: 4px 12px; border-radius: 20px; font-size: 12px;
+  font-family: var(--font-mono); text-transform: uppercase;
+}
+.quiz-progress-text { font-size: 14px; color: var(--muted); font-family: var(--font-mono); }
+.btn-quit { padding: 7px 14px; border-radius: 8px; background: transparent; border: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+.btn-quit:hover { border-color: var(--accent2); color: var(--accent2); }
+.progress-bar-wrap { height: 4px; background: var(--bg3); border-radius: 2px; margin-bottom: 28px; overflow: hidden; }
+.progress-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .4s ease; border-radius: 2px; }
+
+/* Flashcard */
+.flashcard {
+  background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+  padding: 48px 36px; text-align: center; margin-bottom: 24px;
+  min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  position: relative; cursor: pointer; transition: transform .2s, box-shadow .2s;
+}
+.flashcard:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(124,106,255,0.12); }
+.flashcard-hint { font-size: 11px; color: var(--muted); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 16px; }
+.flashcard-q { font-size: 20px; font-weight: 600; font-family: var(--font-display); line-height: 1.4; }
+.flashcard-a {
+  font-size: 18px; color: var(--accent3); font-family: var(--font-display); font-weight: 600;
+  margin-top: 12px; display: none;
+}
+.flashcard-expl { font-size: 13px; color: var(--muted); margin-top: 12px; display: none; line-height: 1.6; }
+.flashcard.revealed .flashcard-a,
+.flashcard.revealed .flashcard-expl { display: block; }
+.flashcard.revealed .flashcard-hint { display: none; }
+.flashcard-actions { display: flex; gap: 12px; justify-content: center; }
+.btn-know, .btn-dunno {
+  padding: 12px 28px; border-radius: 10px; font-size: 14px; font-weight: 600; font-family: var(--font-display);
+}
+.btn-know { background: rgba(106,255,184,0.15); color: var(--accent3); border: 1px solid rgba(106,255,184,0.3); }
+.btn-know:hover { background: rgba(106,255,184,0.25); }
+.btn-dunno { background: rgba(255,106,124,0.12); color: var(--accent2); border: 1px solid rgba(255,106,124,0.2); }
+.btn-dunno:hover { background: rgba(255,106,124,0.22); }
+
+/* MCQ */
+.mcq-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+  padding: 36px; margin-bottom: 24px;
+}
+.mcq-q { font-size: 19px; font-weight: 600; font-family: var(--font-display); margin-bottom: 24px; line-height: 1.4; }
+.mcq-options { display: flex; flex-direction: column; gap: 10px; }
+.mcq-option {
+  padding: 14px 18px; border-radius: 10px; background: var(--bg3);
+  border: 2px solid var(--border); color: var(--text); font-size: 15px;
+  text-align: left; font-family: var(--font-body);
+  transition: all .15s;
+}
+.mcq-option:hover:not(:disabled) { border-color: var(--accent); background: rgba(124,106,255,0.08); }
+.mcq-option.correct { border-color: var(--accent3); background: rgba(106,255,184,0.1); color: var(--accent3); }
+.mcq-option.wrong { border-color: var(--accent2); background: rgba(255,106,124,0.1); color: var(--accent2); }
+.mcq-expl { margin-top: 16px; padding: 14px; background: var(--bg3); border-radius: 10px; font-size: 13px; color: var(--muted); line-height: 1.6; display: none; }
+.mcq-expl.show { display: block; }
+.btn-next {
+  width: 100%; padding: 14px; background: var(--accent); color: #fff;
+  border-radius: 10px; font-size: 15px; font-weight: 700; font-family: var(--font-display);
+  display: none;
+}
+.btn-next.show { display: block; }
+.btn-next:hover { background: #6a58e8; }
+
+/* Fill-in-blank */
+.fill-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+  padding: 36px; margin-bottom: 24px;
+}
+.fill-q { font-size: 20px; font-family: var(--font-display); font-weight: 600; margin-bottom: 24px; line-height: 1.5; }
+.fill-q .blank {
+  display: inline-block; border-bottom: 2px solid var(--accent); min-width: 100px;
+  padding: 0 4px; color: var(--accent);
+}
+.fill-input-row { display: flex; gap: 10px; margin-bottom: 16px; }
+.fill-input {
+  flex: 1; background: var(--bg3); border: 2px solid var(--border);
+  border-radius: 10px; padding: 12px 16px; color: var(--text); font-size: 16px; outline: none;
+  font-family: var(--font-body);
+}
+.fill-input:focus { border-color: var(--accent); }
+.fill-input.correct-input { border-color: var(--accent3); color: var(--accent3); }
+.fill-input.wrong-input { border-color: var(--accent2); color: var(--accent2); }
+.btn-check {
+  padding: 12px 22px; background: var(--accent); color: #fff;
+  border-radius: 10px; font-size: 14px; font-weight: 600; font-family: var(--font-display);
+}
+.btn-check:hover { background: #6a58e8; }
+.fill-feedback { font-size: 14px; margin-bottom: 12px; font-family: var(--font-mono); display: none; }
+.fill-feedback.correct { color: var(--accent3); }
+.fill-feedback.wrong { color: var(--accent2); }
+.fill-expl { font-size: 13px; color: var(--muted); line-height: 1.6; display: none; }
+
+/* ─── RESULTS SCREEN ─────────────────────── */
+#resultsPage { padding: 40px 28px; max-width: 640px; margin: 0 auto; }
+.results-header { text-align: center; margin-bottom: 36px; }
+.results-header h1 { font-family: var(--font-display); font-size: 30px; font-weight: 800; margin-bottom: 6px; }
+.results-header p { color: var(--muted); font-size: 15px; }
+.perf-message {
+  text-align: center; font-size: 18px; font-family: var(--font-display); font-weight: 700;
+  margin-bottom: 28px; padding: 16px; background: var(--card);
+  border: 1px solid var(--border); border-radius: var(--radius);
+}
+.chart-wrap { width: 180px; height: 180px; margin: 0 auto 28px; }
+.score-breakdown {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 22px; margin-bottom: 24px;
+}
+.score-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.score-row:last-child { border-bottom: none; }
+.score-row .score-lbl { font-size: 13px; color: var(--muted); font-family: var(--font-mono); }
+.score-row .score-val { font-size: 15px; font-weight: 600; font-family: var(--font-display); }
+.results-actions { display: flex; gap: 12px; }
+.btn-retry { flex: 1; padding: 14px; background: var(--bg3); border: 1px solid var(--border); color: var(--text); border-radius: 10px; font-size: 14px; font-weight: 600; font-family: var(--font-display); }
+.btn-retry:hover { border-color: var(--accent); color: var(--accent); }
+.btn-new { flex: 1; padding: 14px; background: var(--accent); color: #fff; border-radius: 10px; font-size: 14px; font-weight: 600; font-family: var(--font-display); }
+.btn-new:hover { background: #6a58e8; }
+
+@media (max-width: 600px) {
+  nav { padding: 0 16px; }
+  .stats-grid { grid-template-columns: 1fr; }
+  .mode-grid { grid-template-columns: repeat(3,1fr); }
+  #dashPage, #uploadPage, #quizPage, #resultsPage { padding: 20px 16px; }
+  .page-tabs { padding: 0 16px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Spinner -->
+<div class="spinner-wrap hidden" id="spinner"><div class="spinner"></div><p id="spinnerMsg">Generating quiz…</p></div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- ═══ AUTH SCREEN ═══════════════════════════════════════════════════════════ -->
+<div class="screen active" id="authScreen">
+  <div class="auth-box">
+    <div class="auth-logo">
+      <div class="logo-icon">⚡</div>
+      <span>FlashGen</span>
+    </div>
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tabLogin" onclick="switchTab('login')">Login</button>
+      <button class="auth-tab" id="tabSignup" onclick="switchTab('signup')">Sign Up</button>
+    </div>
+    <!-- Login -->
+    <div id="formLogin">
+      <div class="form-group"><label>Email</label><input type="email" id="loginEmail" placeholder="you@example.com" data-testid="login-email"/></div>
+      <div class="form-group"><label>Password</label><input type="password" id="loginPassword" placeholder="••••••••" data-testid="login-password"/></div>
+      <button class="btn-primary" onclick="login()" data-testid="login-btn">Login →</button>
+    </div>
+    <!-- Signup -->
+    <div id="formSignup" class="hidden">
+      <div class="form-group"><label>Full Name</label><input type="text" id="signupName" placeholder="Your Name" data-testid="signup-name"/></div>
+      <div class="form-group"><label>Email</label><input type="email" id="signupEmail" placeholder="you@example.com" data-testid="signup-email"/></div>
+      <div class="form-group"><label>Password</label><input type="password" id="signupPassword" placeholder="Min. 6 characters" data-testid="signup-password"/></div>
+      <button class="btn-primary" onclick="signup()" data-testid="signup-btn">Create Account →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ APP SCREEN ════════════════════════════════════════════════════════════ -->
+<div class="screen" id="appScreen">
+  <nav>
+    <div class="nav-logo"><span class="dot"></span> FlashGen</div>
+    <div class="nav-right">
+      <span class="nav-user" id="navUser"></span>
+      <button class="btn-ghost" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+
+  <div class="page-tabs">
+    <button class="page-tab active" id="tabDash" onclick="showPage('dash')" data-testid="tab-dashboard">Dashboard</button>
+    <button class="page-tab" id="tabUpload" onclick="showPage('upload')" data-testid="tab-upload">New Quiz</button>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="page active" id="dashPage">
+    <div class="dash-header">
+      <h1 id="dashGreet">Welcome back!</h1>
+      <p>Here's your learning progress</p>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Total Quizzes</div><div class="stat-value" id="statTotal">0</div></div>
+      <div class="stat-card"><div class="stat-label">Avg. Score</div><div class="stat-value" id="statAvg">0%</div></div>
+      <div class="stat-card"><div class="stat-label">Best Score</div><div class="stat-value" id="statBest">0%</div></div>
+    </div>
+    <div class="chart-section">
+      <div class="section-title">Performance Over Time</div>
+      <canvas id="lineChart"></canvas>
+    </div>
+    <div class="recent-table-wrap">
+      <div class="table-header"><div class="section-title" style="margin:0">Recent Attempts</div></div>
+      <div id="recentTableBody"></div>
+    </div>
+  </div>
+
+  <!-- UPLOAD -->
+  <div class="page" id="uploadPage">
+    <h1>New Quiz</h1>
+    <p class="sub">Upload a PDF and let AI generate your quiz</p>
+
+    <div class="drop-zone" id="dropZone" data-testid="drop-zone">
+      <input type="file" id="pdfInput" accept=".pdf" onchange="onFileChange()" data-testid="pdf-input"/>
+      <div class="drop-icon">📄</div>
+      <h3>Drop your PDF here</h3>
+      <p>or click to browse — max 4 MB</p>
+      <div class="file-selected hidden" id="fileSelected"></div>
+    </div>
+
+    <div class="config-card">
+      <h3>Quiz Mode</h3>
+      <div class="mode-grid">
+        <button class="mode-btn selected" data-mode="flashcard" onclick="selectMode(this)" data-testid="mode-flashcard">
+          <span class="mode-icon">🃏</span>Flashcards
+        </button>
+        <button class="mode-btn" data-mode="mcq" onclick="selectMode(this)" data-testid="mode-mcq">
+          <span class="mode-icon">🎯</span>MCQ
+        </button>
+        <button class="mode-btn" data-mode="fillblank" onclick="selectMode(this)" data-testid="mode-fillblank">
+          <span class="mode-icon">✏️</span>Fill Blank
+        </button>
+      </div>
+      <div class="slider-row">
+        <label>Questions:</label>
+        <input type="range" id="countSlider" min="3" max="20" value="5" oninput="document.getElementById('countDisplay').textContent=this.value" data-testid="count-slider"/>
+        <div class="count-display" id="countDisplay">5</div>
+      </div>
+    </div>
+
+    <button class="btn-generate" id="generateBtn" onclick="generateQuiz()" disabled data-testid="generate-btn">
+      ⚡ Generate Quiz
+    </button>
+  </div>
+
+  <!-- QUIZ (inline, replaces dashboard/upload) -->
+  <div class="page" id="quizPage">
+    <div class="quiz-top">
+      <div class="quiz-meta">
+        <div class="quiz-mode-badge badge-flash" id="quizModeBadge">Flashcards</div>
+        <span class="quiz-progress-text" id="quizProgressText">1 / 10</span>
+      </div>
+      <button class="btn-quit" onclick="quitQuiz()">✕ Quit</button>
+    </div>
+    <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progressBarFill" style="width:0%"></div></div>
+    <div id="quizContent"></div>
+  </div>
+
+  <!-- RESULTS (inline) -->
+  <div class="page" id="resultsPage">
+    <div class="results-header">
+      <h1>Quiz Complete! 🎉</h1>
+      <p id="resultsPdfName"></p>
+    </div>
+    <div class="perf-message" id="perfMessage"></div>
+    <div class="chart-wrap"><canvas id="doughnutChart"></canvas></div>
+    <div class="score-breakdown">
+      <div class="score-row"><span class="score-lbl">Correct Answers</span><span class="score-val" id="resCorrect" style="color:var(--accent3)"></span></div>
+      <div class="score-row"><span class="score-lbl">Wrong Answers</span><span class="score-val" id="resWrong" style="color:var(--accent2)"></span></div>
+      <div class="score-row"><span class="score-lbl">Accuracy</span><span class="score-val" id="resAccuracy"></span></div>
+      <div class="score-row"><span class="score-lbl">Mode</span><span class="score-val" id="resMode"></span></div>
+    </div>
+    <div class="results-actions">
+      <button class="btn-retry" onclick="retryQuiz()" data-testid="btn-retry">↺ Retry</button>
+      <button class="btn-new" onclick="newQuiz()" data-testid="btn-new">+ New Quiz</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+let authToken = localStorage.getItem('fg_token') || null;
+let currentUser = null;
+let currentQuiz = null;
+let quizState = { index: 0, score: 0, startTime: null };
+let lineChartInst = null;
+let doughnutInst = null;
+
+// ═══════════════════════════════════════════
+//  BOOT
+// ═══════════════════════════════════════════
+(async function init() {
+  if (authToken) {
+    try {
+      const r = await api('/auth/me');
+      currentUser = r;
+      enterApp();
+    } catch { authToken = null; localStorage.removeItem('fg_token'); }
+  }
+})();
+
+// ═══════════════════════════════════════════
+//  API HELPER
+// ═══════════════════════════════════════════
+async function api(path, method = 'GET', body) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (authToken) opts.headers['Authorization'] = 'Bearer ' + authToken;
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch('/api' + path, opts);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+async function uploadApi(formData) {
+  const r = await fetch('/api/upload', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + authToken },
+    body: formData,
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || 'Upload failed');
+  return data;
+}
+
+// ═══════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════
+function toast(msg, type = '') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show ' + type;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.className = '', 3000);
+}
+
+// ═══════════════════════════════════════════
+//  SCREENS
+// ═══════════════════════════════════════════
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.page-tab').forEach(t => t.classList.remove('active'));
+  const pages = { dash: 'dashPage', upload: 'uploadPage', quiz: 'quizPage', results: 'resultsPage' };
+  document.getElementById(pages[name]).classList.add('active');
+  const tabs = { dash: 'tabDash', upload: 'tabUpload' };
+  if (tabs[name]) document.getElementById(tabs[name]).classList.add('active');
+}
+
+// ═══════════════════════════════════════════
+//  AUTH
+// ═══════════════════════════════════════════
+function switchTab(t) {
+  document.getElementById('tabLogin').classList.toggle('active', t === 'login');
+  document.getElementById('tabSignup').classList.toggle('active', t === 'signup');
+  document.getElementById('formLogin').classList.toggle('hidden', t !== 'login');
+  document.getElementById('formSignup').classList.toggle('hidden', t !== 'signup');
+}
+
+async function login() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  if (!email || !password) return toast('Please fill all fields', 'error');
+  try {
+    const r = await api('/auth/login', 'POST', { email, password });
+    authToken = r.token; currentUser = r.user;
+    localStorage.setItem('fg_token', authToken);
+    enterApp();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function signup() {
+  const name = document.getElementById('signupName').value.trim();
+  const email = document.getElementById('signupEmail').value.trim();
+  const password = document.getElementById('signupPassword').value;
+  if (!name || !email || !password) return toast('Please fill all fields', 'error');
+  try {
+    const r = await api('/auth/register', 'POST', { name, email, password });
+    authToken = r.token; currentUser = r.user;
+    localStorage.setItem('fg_token', authToken);
+    enterApp();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function logout() {
+  try { await api('/auth/logout', 'POST'); } catch {}
+  authToken = null; currentUser = null;
+  localStorage.removeItem('fg_token');
+  showScreen('authScreen');
+}
+
+function enterApp() {
+  document.getElementById('navUser').textContent = currentUser.name;
+  document.getElementById('dashGreet').textContent = `Welcome back, ${currentUser.name.split(' ')[0]}! 👋`;
+  showScreen('appScreen');
+  showPage('dash');
+  loadDashboard();
+}
+
+// ═══════════════════════════════════════════
+//  DASHBOARD
+// ═══════════════════════════════════════════
+async function loadDashboard() {
+  try {
+    const stats = await api('/stats');
+    document.getElementById('statTotal').textContent = stats.totalQuizzes;
+    document.getElementById('statAvg').textContent = stats.averageScore + '%';
+    document.getElementById('statBest').textContent = stats.bestScore + '%';
+    renderLineChart(stats.recentAttempts);
+    renderRecentTable(stats.recentAttempts);
+  } catch (e) { toast('Failed to load stats', 'error'); }
+}
+
+function renderLineChart(attempts) {
+  const canvas = document.getElementById('lineChart');
+  if (lineChartInst) lineChartInst.destroy();
+  if (!attempts.length) {
+    canvas.style.display = 'none';
+    return;
+  }
+  canvas.style.display = '';
+  const reversed = [...attempts].reverse();
+  lineChartInst = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels: reversed.map((_, i) => `#${i + 1}`),
+      datasets: [{
+        label: 'Accuracy %',
+        data: reversed.map(a => a.accuracy),
+        borderColor: '#7c6aff',
+        backgroundColor: 'rgba(124,106,255,0.1)',
+        tension: 0.4, fill: true, pointBackgroundColor: '#7c6aff',
+        pointRadius: 4, pointHoverRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b6b85', callback: v => v + '%' } },
+        x: { grid: { display: false }, ticks: { color: '#6b6b85' } }
+      }
+    }
+  });
+}
+
+function renderRecentTable(attempts) {
+  const el = document.getElementById('recentTableBody');
+  if (!attempts.length) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">📚</div><p>No quizzes yet. Upload a PDF to get started!</p></div>`;
+    return;
+  }
+  const modeMap = { flashcard: ['🃏 Flashcard', 'badge-flash'], mcq: ['🎯 MCQ', 'badge-mcq'], fillblank: ['✏️ Fill Blank', 'badge-fill'] };
+  el.innerHTML = `<table>
+    <thead><tr><th>PDF</th><th>Mode</th><th>Score</th><th>Accuracy</th><th>Date</th></tr></thead>
+    <tbody>${attempts.map(a => {
+      const [label, cls] = modeMap[a.mode] || ['Unknown', 'badge-flash'];
+      const acc = a.accuracy;
+      const barColor = acc >= 80 ? 'var(--accent3)' : acc >= 50 ? 'var(--accent)' : 'var(--accent2)';
+      return `<tr>
+        <td>${a.pdfName}</td>
+        <td><span class="badge ${cls}">${label}</span></td>
+        <td>${a.score}/${a.total}</td>
+        <td>
+          <div class="accuracy-bar">
+            <div class="bar-bg"><div class="bar-fill" style="width:${acc}%;background:${barColor}"></div></div>
+            <span style="font-size:13px;font-family:var(--font-mono)">${acc}%</span>
+          </div>
+        </td>
+        <td style="color:var(--muted);font-size:13px">${new Date(a.createdAt).toLocaleDateString()}</td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table>`;
+}
+
+// ═══════════════════════════════════════════
+//  UPLOAD
+// ═══════════════════════════════════════════
+let selectedMode = 'flashcard';
+
+function onFileChange() {
+  const file = document.getElementById('pdfInput').files[0];
+  const el = document.getElementById('fileSelected');
+  const btn = document.getElementById('generateBtn');
+  if (file) {
+    el.textContent = '✓ ' + file.name;
+    el.classList.remove('hidden');
+    btn.disabled = false;
+  } else {
+    el.classList.add('hidden');
+    btn.disabled = true;
+  }
+}
+
+function selectMode(btn) {
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  selectedMode = btn.dataset.mode;
+}
+
+// Drag-drop
+const dz = document.getElementById('dropZone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type === 'application/pdf') {
+    const input = document.getElementById('pdfInput');
+    const dt = new DataTransfer(); dt.items.add(file); input.files = dt.files;
+    onFileChange();
+  } else toast('Please drop a PDF file', 'error');
+});
+
+async function generateQuiz() {
+  const file = document.getElementById('pdfInput').files[0];
+  if (!file) return toast('Please select a PDF', 'error');
+  const count = document.getElementById('countSlider').value;
+  const fd = new FormData();
+  fd.append('pdf', file);
+  fd.append('mode', selectedMode);
+  fd.append('count', count);
+
+  document.getElementById('spinner').classList.remove('hidden');
+  document.getElementById('spinnerMsg').textContent = 'Generating quiz…';
+  try {
+    const r = await uploadApi(fd);
+    currentQuiz = r.quiz;
+    currentQuiz.pdfName = file.name;
+    startQuiz();
+  } catch (e) { toast(e.message, 'error'); }
+  finally { document.getElementById('spinner').classList.add('hidden'); }
+}
+
+// ═══════════════════════════════════════════
+//  QUIZ ENGINE
+// ═══════════════════════════════════════════
+function startQuiz() {
+  quizState = { index: 0, score: 0, startTime: Date.now() };
+  showPage('quiz');
+  renderQuestion();
+}
+
+function renderQuestion() {
+  const q = currentQuiz.questions[quizState.index];
+  const total = currentQuiz.questions.length;
+  const pct = (quizState.index / total) * 100;
+  document.getElementById('progressBarFill').style.width = pct + '%';
+  document.getElementById('quizProgressText').textContent = `${quizState.index + 1} / ${total}`;
+
+  const modeLabels = { flashcard: '🃏 Flashcards', mcq: '🎯 MCQ', fillblank: '✏️ Fill Blank' };
+  const modeCls = { flashcard: 'badge-flash', mcq: 'badge-mcq', fillblank: 'badge-fill' };
+  const badge = document.getElementById('quizModeBadge');
+  badge.textContent = modeLabels[currentQuiz.mode];
+  badge.className = 'quiz-mode-badge badge ' + modeCls[currentQuiz.mode];
+
+  const content = document.getElementById('quizContent');
+
+  if (currentQuiz.mode === 'flashcard') renderFlashcard(q, content);
+  else if (currentQuiz.mode === 'mcq') renderMCQ(q, content);
+  else renderFill(q, content);
+}
+
+function renderFlashcard(q, el) {
+  el.innerHTML = `
+    <div class="flashcard" id="fc" onclick="revealFlashcard()">
+      <div class="flashcard-hint">Tap to reveal answer</div>
+      <div class="flashcard-q">${q.question}</div>
+      <div class="flashcard-a">${q.answer}</div>
+      <div class="flashcard-expl">${q.explanation || ''}</div>
+    </div>
+    <div class="flashcard-actions hidden" id="fcActions">
+      <button class="btn-dunno" onclick="flashcardAnswer(false)">✕ Didn't Know</button>
+      <button class="btn-know" onclick="flashcardAnswer(true)">✓ Got It</button>
+    </div>`;
+}
+
+function revealFlashcard() {
+  document.getElementById('fc').classList.add('revealed');
+  document.getElementById('fc').onclick = null;
+  document.getElementById('fcActions').classList.remove('hidden');
+}
+
+function flashcardAnswer(knew) {
+  if (knew) quizState.score++;
+  nextQuestion();
+}
+
+function renderMCQ(q, el) {
+  el.innerHTML = `
+    <div class="mcq-card">
+      <div class="mcq-q">${q.question}</div>
+      <div class="mcq-options">
+        ${q.options.map(opt => `<button class="mcq-option" onclick="selectMCQ(this,'${escHtml(q.answer)}','${escHtml(opt)}')">${opt}</button>`).join('')}
+      </div>
+      <div class="mcq-expl" id="mcqExpl">${q.explanation || ''}</div>
+    </div>
+    <button class="btn-next" id="mcqNext" onclick="nextQuestion()">Next →</button>`;
+}
+
+function selectMCQ(btn, correct, chosen) {
+  document.querySelectorAll('.mcq-option').forEach(b => b.disabled = true);
+  if (chosen === correct) { btn.classList.add('correct'); quizState.score++; }
+  else {
+    btn.classList.add('wrong');
+    document.querySelectorAll('.mcq-option').forEach(b => { if (b.textContent === correct) b.classList.add('correct'); });
+  }
+  document.getElementById('mcqExpl').classList.add('show');
+  document.getElementById('mcqNext').classList.add('show');
+}
+
+function renderFill(q, el) {
+  const displayQ = q.question.replace(/___/g, '<span class="blank">___</span>');
+  el.innerHTML = `
+    <div class="fill-card">
+      <div class="fill-q">${displayQ}</div>
+      <div class="fill-input-row">
+        <input class="fill-input" id="fillInput" placeholder="Type your answer…" onkeydown="if(event.key==='Enter')checkFill('${escHtml(q.answer)}')"/>
+        <button class="btn-check" onclick="checkFill('${escHtml(q.answer)}')">Check</button>
+      </div>
+      <div class="fill-feedback" id="fillFb"></div>
+      <div class="fill-expl" id="fillExpl">${q.explanation || ''}</div>
+      <button class="btn-next hidden" id="fillNext" onclick="nextQuestion()">Next →</button>
+    </div>`;
+  document.getElementById('fillInput').focus();
+}
+
+function checkFill(correct) {
+  const inp = document.getElementById('fillInput');
+  const given = inp.value.trim().toLowerCase();
+  const ok = given === correct.toLowerCase() || correct.toLowerCase().includes(given) && given.length > 2;
+  const fb = document.getElementById('fillFb');
+  fb.style.display = 'block';
+  if (ok) {
+    inp.classList.add('correct-input'); fb.className = 'fill-feedback correct';
+    fb.textContent = '✓ Correct!'; quizState.score++;
+  } else {
+    inp.classList.add('wrong-input'); fb.className = 'fill-feedback wrong';
+    fb.textContent = `✕ Answer: ${correct}`;
+  }
+  inp.disabled = true;
+  document.getElementById('fillExpl').style.display = 'block';
+  document.getElementById('fillNext').classList.remove('hidden');
+}
+
+function nextQuestion() {
+  quizState.index++;
+  if (quizState.index >= currentQuiz.questions.length) showResults();
+  else renderQuestion();
+}
+
+function quitQuiz() {
+  if (confirm('Quit this quiz? Progress will be lost.')) showPage('dash');
+}
+
+// ═══════════════════════════════════════════
+//  RESULTS
+// ═══════════════════════════════════════════
+async function showResults() {
+  showPage('results');
+  const { score } = quizState;
+  const total = currentQuiz.questions.length;
+  const accuracy = Math.round((score / total) * 100);
+  const timeTaken = Math.round((Date.now() - quizState.startTime) / 1000);
+
+  const msgs = [
+    [90, '🔥 Outstanding! You crushed it!'],
+    [75, '⭐ Great job! Keep it up!'],
+    [50, '👍 Good effort! Room to grow.'],
+    [0,  '💪 Keep practicing — you\'ll get there!'],
+  ];
+  const msg = msgs.find(([t]) => accuracy >= t)[1];
+
+  document.getElementById('perfMessage').textContent = msg;
+  document.getElementById('resultsPdfName').textContent = currentQuiz.pdfName || '';
+  document.getElementById('resCorrect').textContent = score;
+  document.getElementById('resWrong').textContent = total - score;
+  document.getElementById('resAccuracy').textContent = accuracy + '%';
+  const modeLabel = { flashcard: '🃏 Flashcards', mcq: '🎯 MCQ', fillblank: '✏️ Fill Blank' };
+  document.getElementById('resMode').textContent = modeLabel[currentQuiz.mode];
+
+  if (doughnutInst) doughnutInst.destroy();
+  doughnutInst = new Chart(document.getElementById('doughnutChart'), {
+    type: 'doughnut',
+    data: {
+      datasets: [{
+        data: [score, total - score],
+        backgroundColor: ['#6affb8', '#ff6a7c'],
+        borderWidth: 0, borderRadius: 4,
+      }]
+    },
+    options: {
+      cutout: '72%', plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ctx.dataIndex === 0 ? 'Correct' : 'Wrong' } }
+      }
+    },
+    plugins: [{
+      id: 'centerText',
+      afterDraw(chart) {
+        const { ctx, chartArea: { left, right, top, bottom } } = chart;
+        const cx = (left + right) / 2, cy = (top + bottom) / 2;
+        ctx.save();
+        ctx.font = 'bold 26px Syne';
+        ctx.fillStyle = '#e8e8f0';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(accuracy + '%', cx, cy);
+        ctx.restore();
+      }
+    }]
+  });
+
+  // Save attempt
+  try {
+    await api('/attempts', 'POST', {
+      quizId: currentQuiz.id, mode: currentQuiz.mode,
+      pdfName: currentQuiz.pdfName, score, total, timeTaken,
+    });
+  } catch {}
+}
+
+function retryQuiz() { startQuiz(); }
+function newQuiz() {
+  currentQuiz = null;
+  document.getElementById('pdfInput').value = '';
+  document.getElementById('fileSelected').classList.add('hidden');
+  document.getElementById('generateBtn').disabled = true;
+  showPage('upload');
+  loadDashboard();
+}
+
+function escHtml(s) { return (s||'').replace(/'/g,"&apos;").replace(/"/g,"&quot;"); }
+
+// Enter key support on auth forms
+document.getElementById('loginPassword').addEventListener('keydown', e => { if(e.key==='Enter') login(); });
+document.getElementById('signupPassword').addEventListener('keydown', e => { if(e.key==='Enter') signup(); });
+</script>
+</body>
+</html>
